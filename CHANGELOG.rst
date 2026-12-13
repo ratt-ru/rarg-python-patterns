@@ -10,6 +10,17 @@ The format is based on `Keep a Changelog`_, and this project adheres to
 Unreleased X.Y.Z (DD-MM-YYYY)
 =============================
 
+Added
+-----
+- ``resolve`` builds a callee's arguments by name, from keyword arguments and
+  mappings such as xarray Datasets. ``Alias`` gives a parameter other names and
+  ``Dims`` gives an array parameter its default dimension names. ``Injectable``
+  classes are built by their classmethod ``inject``, whose parameters are looked
+  up in the same way, with ``Cls.using(...)`` to rename them. A value can be an
+  array, an xarray ``DataArray`` or a ``(dims, array)`` tuple (``DimsArray``).
+  Every problem is reported in one ``InjectionError``. There are no new runtime
+  dependencies, and dask-backed arrays must be computed first.
+
 0.0.5 (28-08-2026)
 ==================
 

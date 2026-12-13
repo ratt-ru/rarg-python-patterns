@@ -3,7 +3,7 @@
 [ratt-ru/rarg-python-patterns](https://github.com/ratt-ru/rarg-python-patterns) is a
 small Python library of reusable software patterns. It currently provides a
 `Multiton` (see the [Multiton pattern](https://en.wikipedia.org/wiki/Multiton_pattern))
-with TTL-based cache expiry.
+with TTL-based cache expiry, and injection of a function's arguments by name.
 
 ## Layout
 
@@ -13,6 +13,19 @@ with TTL-based cache expiry.
 - [`multiton/canonicalisation.py`](src/rarg_python_patterns/multiton/canonicalisation.py):
   `FrozenKey`, `freeze` and `normalise_args`, which turn factory arguments into
   hashable cache keys. Register freezers for new types with `register_freezer`.
+- [`injection/injection.py`](src/rarg_python_patterns/injection/injection.py):
+  `resolve`, which builds a callee's arguments by injection, looking each
+  parameter up by name in keyword arguments and mappings such as xarray
+  Datasets. The contract is the callee's signature, read through `__wrapped__`
+  with `typing.get_type_hints(include_extras=True)`, so `Alias` and `Dims` are
+  `Annotated` metadata. Bindings build `Injectable` classes through their
+  classmethod `inject`, which `Injectable` checks for when a subclass is
+  defined. The whole plan is worked out, and every problem collected into one
+  `InjectionError`, before any `inject` runs; keep it that way. Arrays,
+  `DataArray`s (`dims`, `data` and `coords`) and dask arrays (by module name)
+  are recognised by duck typing, so numpy, xarray and dask stay test-only. A
+  `(dims, array)` value (`DimsArray`) is read as a `Dimensioned`, and an
+  `Injectable` is never unwrapped.
 
 ## Conventions
 
@@ -28,7 +41,7 @@ with TTL-based cache expiry.
 ## Testing notes
 
 The tests need no external data; the `test` dependency group installs numpy,
-cloudpickle and dill.
+cloudpickle, dill, xarray and dask.
 
 - `Multiton`'s cache is class-level state shared by every instance. The autouse
   `clear_multitons` fixture in [`tests/conftest.py`](tests/conftest.py) clears it
