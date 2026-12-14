@@ -33,6 +33,16 @@ def kernel(
 UVW = np.zeros((2, 3))
 
 
+def gridding(
+  uvw: Annotated[Any, Dims("row", "uvw_label")],
+  /,
+  *mappings,
+  frequency: Annotated[Any, Dims("frequency")] = LOOKUP,
+  **kw,
+):
+  return resolve(gridding, locals())
+
+
 # Positional-only values
 
 
@@ -52,6 +62,33 @@ def test_a_positional_dims_array_tuple_is_unwrapped():
 def test_a_positional_array_with_the_wrong_ndim_for_its_dims_raises():
   with pytest.raises(InjectionError, match="'uvw' has 1 dimensions, but its default"):
     kernel(np.zeros(3), frequency=1)
+
+
+def test_a_positional_data_array_with_other_dims_raises():
+  uvw = xr.DataArray(UVW, dims=("row", "x"))
+  with pytest.raises(InjectionError, match=r"'uvw' has dims \('row', 'x'\), but"):
+    kernel(uvw, frequency=1)
+
+
+def test_a_positional_dims_array_tuple_with_other_dims_raises():
+  with pytest.raises(InjectionError, match="'uvw' has dims"):
+    kernel((("uvw_label", "row"), UVW), frequency=1)
+
+
+def test_a_positional_dimensioned_with_other_dims_raises():
+  with pytest.raises(InjectionError, match="'uvw' has dims"):
+    kernel(Dimensioned(UVW, ("row", "x")), frequency=1)
+
+
+def test_a_looked_up_data_array_with_other_dims_raises():
+  data = xr.DataArray(np.zeros(3), dims=("chan",))
+  with pytest.raises(InjectionError, match="'frequency' has dims"):
+    gridding(UVW, {"frequency": data})
+
+
+def test_a_looked_up_data_array_with_its_dims_is_unwrapped():
+  data = xr.DataArray(np.zeros(3), dims=("frequency",))
+  assert gridding(UVW, frequency=data)["frequency"] is data.data
 
 
 def test_a_kw_name_duplicating_a_positional_value_raises():

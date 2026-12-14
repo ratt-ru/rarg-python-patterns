@@ -91,7 +91,9 @@ class Dims(_Names):
 
   A plain array, such as a NumPy array, given for the parameter must have this
   many dimensions, and ``inject`` receives it as a :class:`Dimensioned` with
-  these names. A ``DataArray`` or a :class:`Dimensioned` keeps its own. ``inject``
+  these names. A ``DataArray``, a :data:`DimsArray` or a :class:`Dimensioned` keeps
+  its own: on a parameter of the resolving function they must equal these, since
+  the namespace holds the bare array; on an ``inject`` parameter, ``inject``
   checks which dims it supports.
   """
 
@@ -196,9 +198,10 @@ def resolve(func: Callable, values: Mapping[str, Any], /, **bindings: Any) -> di
 
   Raises:
     InjectionError: listing every problem: missing values, arrays with the wrong
-      number of dimensions, keyword arguments in ``kw`` that repeat a positional
-      value or that nothing used, and renames of parameters ``inject`` doesn't
-      have.
+      number of dimensions, arrays given to ``func`` whose own dims differ from
+      its parameter's :class:`Dims`, keyword arguments in ``kw`` that repeat a
+      positional value or that nothing used, and renames of parameters
+      ``inject`` doesn't have.
     TypeError: if ``func``'s signature or a binding is malformed.
   """
   func = inspect.unwrap(func)
@@ -368,6 +371,13 @@ class _Plan:
       self.used.add(parameter.name)
     if dims := self.default_dims(value, parameter):
       value = Dimensioned(value, dims)
+    elif parameter.dims is not None and _has_dims(value):
+      # The namespace drops these dims, so the function can't check them itself
+      if tuple(value.dims) != parameter.dims:
+        self.problems.append(
+          f"{parameter.name!r} has dims {tuple(value.dims)}, but its parameter's "
+          f"dims are {parameter.dims}"
+        )
     self.named[parameter.name] = value
 
   def lookup(self, parameter: _Parameter, path: str) -> Any:
@@ -465,6 +475,11 @@ def _is_plain_array(value: Any) -> bool:
   )
 
 
+def _has_dims(value: Any) -> bool:
+  """A :class:`Dimensioned` or a ``DataArray``"""
+  return isinstance(value, Dimensioned) or _is_data_array(value)
+
+
 def _is_data_array(value: Any) -> bool:
   """An xarray ``DataArray``, by duck typing. ``coords`` tells it apart from
   other objects with ``dims`` and ``data``, such as a term."""
@@ -476,7 +491,7 @@ def _data(value: Any) -> Any:
   else value"""
   if isinstance(value, Injectable):
     return value
-  if isinstance(value, Dimensioned) or _is_data_array(value):
+  if _has_dims(value):
     return value.data
   if _is_dims_array(value):
     return value[1]

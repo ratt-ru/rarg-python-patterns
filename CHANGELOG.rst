@@ -19,7 +19,8 @@ Added
   ``inject``. ``Alias`` gives a parameter other names, ``Dims`` gives an array
   parameter its default dimension names, and ``Cls.using(...)`` renames
   ``inject``'s parameters. A value can be an array, an xarray ``DataArray`` or a
-  ``(dims, array)`` tuple (``DimsArray``). Every problem is reported in one
+  ``(dims, array)`` tuple (``DimsArray``); one given to the function must have
+  its parameter's ``Dims``. Every problem is reported in one
   ``InjectionError``. There are no new runtime dependencies.
 
 0.0.5 (28-08-2026)
