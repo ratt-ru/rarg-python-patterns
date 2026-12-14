@@ -23,6 +23,7 @@ test = [
     "dill>=0.4.0",
     "numpy>=1.26",
     "pytest>=8.4.2",
+    "xarray>=2026.9.0",
 ]
 
 [tool.ruff]

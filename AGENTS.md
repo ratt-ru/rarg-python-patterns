@@ -3,7 +3,8 @@
 [ratt-ru/rarg-python-patterns](https://github.com/ratt-ru/rarg-python-patterns) is a
 small Python library of reusable software patterns. It currently provides a
 `Multiton` (see the [Multiton pattern](https://en.wikipedia.org/wiki/Multiton_pattern))
-with TTL-based cache expiry.
+with TTL-based cache expiry, and injection of the values a function passes on,
+by name.
 
 ## Layout
 
@@ -13,6 +14,21 @@ with TTL-based cache expiry.
 - [`multiton/canonicalisation.py`](src/rarg_python_patterns/multiton/canonicalisation.py):
   `FrozenKey`, `freeze` and `normalise_args`, which turn factory arguments into
   hashable cache keys. Register freezers for new types with `register_freezer`.
+- [`injection/injection.py`](src/rarg_python_patterns/injection/injection.py):
+  `resolve(func, locals(), **bindings)`, called first thing in a function, which
+  returns the namespace the function passes on. It reads `func`'s signature,
+  `f(a, b, /, *mappings, <keyword-only>, **kw)`, through `__wrapped__` with
+  `typing.get_type_hints(include_extras=True)`, so `Alias` and `Dims` are
+  `Annotated` metadata. Positional-only parameters are given values;
+  keyword-only parameters defaulting to `LOOKUP` or `Lookup(default=...)` are
+  looked up in `kw` and the mappings unless passed; other keyword-only
+  parameters are controls. Bindings build `Injectable` classes through their
+  classmethod `inject`, which `Injectable` checks for when a subclass is
+  defined. The whole plan is worked out, and every problem collected into one
+  `InjectionError`, before any `inject` runs; keep it that way. Arrays and
+  `DataArray`s (`dims`, `data` and `coords`) are recognised by duck typing, so
+  numpy and xarray stay test-only. The namespace holds arrays without dims;
+  `inject` gets them with dims.
 
 ## Conventions
 
@@ -28,7 +44,7 @@ with TTL-based cache expiry.
 ## Testing notes
 
 The tests need no external data; the `test` dependency group installs numpy,
-cloudpickle and dill.
+cloudpickle, dill and xarray.
 
 - `Multiton`'s cache is class-level state shared by every instance. The autouse
   `clear_multitons` fixture in [`tests/conftest.py`](tests/conftest.py) clears it
