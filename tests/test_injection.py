@@ -1,7 +1,6 @@
 import functools
 from typing import Annotated, Any
 
-import dask.array as da
 import numpy as np
 import pytest
 import xarray as xr
@@ -53,11 +52,6 @@ def test_a_positional_dims_array_tuple_is_unwrapped():
 def test_a_positional_array_with_the_wrong_ndim_for_its_dims_raises():
   with pytest.raises(InjectionError, match="'uvw' has 1 dimensions, but its default"):
     kernel(np.zeros(3), frequency=1)
-
-
-def test_a_dask_backed_positional_array_raises():
-  with pytest.raises(InjectionError, match="'uvw' is a dask array: compute it first"):
-    kernel(da.zeros((2, 3)), frequency=1)
 
 
 def test_a_kw_name_duplicating_a_positional_value_raises():
@@ -121,12 +115,6 @@ def test_the_namespace_gets_a_data_arrays_data():
 def test_the_namespace_gets_a_dataset_coordinate_as_numpy():
   ds = xr.Dataset(coords={"frequency": [1.0, 2.0]})
   assert isinstance(kernel(UVW, ds)["frequency"], np.ndarray)
-
-
-def test_a_dask_backed_lookup_value_raises():
-  ds = xr.Dataset({"CHAN_FREQ": (("frequency",), da.ones(4))})
-  with pytest.raises(InjectionError, match="'frequency' is a dask array"):
-    kernel(UVW, ds)
 
 
 def test_unused_mapping_keys_are_ignored():
@@ -346,11 +334,6 @@ def test_a_dims_array_tuple_with_the_wrong_ndim_raises():
 def test_a_numpy_array_with_the_wrong_ndim_for_the_default_raises():
   with pytest.raises(InjectionError, match="has 1 dimensions, but its default dims"):
     gridded(np.zeros(3))
-
-
-def test_a_dask_backed_inject_argument_raises():
-  with pytest.raises(InjectionError, match="'data' is a dask array: compute it first"):
-    gridded(da.zeros((2, 3)))
 
 
 def test_a_tuple_of_other_values_is_passed_unchanged():

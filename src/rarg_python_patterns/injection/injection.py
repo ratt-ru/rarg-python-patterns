@@ -196,9 +196,9 @@ def resolve(func: Callable, values: Mapping[str, Any], /, **bindings: Any) -> di
 
   Raises:
     InjectionError: listing every problem: missing values, arrays with the wrong
-      number of dimensions or backed by dask, keyword arguments in ``kw`` that
-      repeat a positional value or that nothing used, and renames of parameters
-      ``inject`` doesn't have.
+      number of dimensions, keyword arguments in ``kw`` that repeat a positional
+      value or that nothing used, and renames of parameters ``inject`` doesn't
+      have.
     TypeError: if ``func``'s signature or a binding is malformed.
   """
   func = inspect.unwrap(func)
@@ -366,7 +366,6 @@ class _Plan:
       self.problems.append(f"{parameter.name!r} is given positionally and in kw")
       # Reported as a duplicate, not again as unused
       self.used.add(parameter.name)
-    self.refuse_dask(_data(value), parameter)
     if dims := self.default_dims(value, parameter):
       value = Dimensioned(value, dims)
     self.named[parameter.name] = value
@@ -407,7 +406,6 @@ class _Plan:
 
   def for_inject(self, value: Any, parameter: _Parameter) -> Any:
     """A value as ``inject`` takes it"""
-    self.refuse_dask(_data(value), parameter)
     if dims := self.default_dims(value, parameter):
       return Dimensioned(value, dims)
     return value
@@ -438,10 +436,6 @@ class _Plan:
       )
       return value
     return Dimensioned(data, dims)
-
-  def refuse_dask(self, data: Any, parameter: _Parameter) -> None:
-    if type(data).__module__.partition(".")[0] == "dask":
-      self.problems.append(f"{parameter.name!r} is a dask array: compute it first")
 
   def check(self) -> None:
     unused = [repr(name) for name in self.kw if name not in self.used]

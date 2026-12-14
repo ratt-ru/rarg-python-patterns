@@ -20,8 +20,7 @@ Added
   parameter its default dimension names, and ``Cls.using(...)`` renames
   ``inject``'s parameters. A value can be an array, an xarray ``DataArray`` or a
   ``(dims, array)`` tuple (``DimsArray``). Every problem is reported in one
-  ``InjectionError``. There are no new runtime dependencies, and dask-backed
-  arrays must be computed first.
+  ``InjectionError``. There are no new runtime dependencies.
 
 0.0.5 (28-08-2026)
 ==================

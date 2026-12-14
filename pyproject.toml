@@ -20,7 +20,6 @@ dev = [
 ]
 test = [
     "cloudpickle>=3.1.1",
-    "dask[array]>=2026.11.0",
     "dill>=0.4.0",
     "numpy>=1.26",
     "pytest>=8.4.2",

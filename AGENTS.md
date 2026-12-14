@@ -25,10 +25,10 @@ by name.
   parameters are controls. Bindings build `Injectable` classes through their
   classmethod `inject`, which `Injectable` checks for when a subclass is
   defined. The whole plan is worked out, and every problem collected into one
-  `InjectionError`, before any `inject` runs; keep it that way. Arrays,
-  `DataArray`s (`dims`, `data` and `coords`) and dask arrays (by module name)
-  are recognised by duck typing, so numpy, xarray and dask stay test-only. The
-  namespace holds arrays without dims; `inject` gets them with dims.
+  `InjectionError`, before any `inject` runs; keep it that way. Arrays and
+  `DataArray`s (`dims`, `data` and `coords`) are recognised by duck typing, so
+  numpy and xarray stay test-only. The namespace holds arrays without dims;
+  `inject` gets them with dims.
 
 ## Conventions
 
@@ -44,7 +44,7 @@ by name.
 ## Testing notes
 
 The tests need no external data; the `test` dependency group installs numpy,
-cloudpickle, dill, xarray and dask.
+cloudpickle, dill and xarray.
 
 - `Multiton`'s cache is class-level state shared by every instance. The autouse
   `clear_multitons` fixture in [`tests/conftest.py`](tests/conftest.py) clears it
