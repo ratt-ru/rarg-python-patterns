@@ -10,6 +10,9 @@ The format is based on `Keep a Changelog`_, and this project adheres to
 Unreleased X.Y.Z (DD-MM-YYYY)
 =============================
 
+0.0.6 (14-12-2026)
+==================
+
 Added
 -----
 - ``resolve(func, locals(), **bindings)``, called first thing in a function,
