@@ -1,4 +1,5 @@
 from rarg_python_patterns.injection import (
+  LOOKUP,
   Alias,
   Binding,
   Dimensioned,
@@ -7,6 +8,7 @@ from rarg_python_patterns.injection import (
   DimsArray,
   Injectable,
   InjectionError,
+  Lookup,
   resolve,
 )
 from rarg_python_patterns.multiton import (
@@ -18,6 +20,7 @@ from rarg_python_patterns.multiton import (
 )
 
 __all__ = [
+  "LOOKUP",
   "Alias",
   "Binding",
   "DimNames",
@@ -27,6 +30,7 @@ __all__ = [
   "FrozenKey",
   "Injectable",
   "InjectionError",
+  "Lookup",
   "Multiton",
   "freeze",
   "normalise_args",

@@ -1,4 +1,5 @@
 from rarg_python_patterns.injection.injection import (
+  LOOKUP,
   Alias,
   Binding,
   Dimensioned,
@@ -7,10 +8,12 @@ from rarg_python_patterns.injection.injection import (
   DimsArray,
   Injectable,
   InjectionError,
+  Lookup,
   resolve,
 )
 
 __all__ = [
+  "LOOKUP",
   "Alias",
   "Binding",
   "DimNames",
@@ -19,5 +22,6 @@ __all__ = [
   "DimsArray",
   "Injectable",
   "InjectionError",
+  "Lookup",
   "resolve",
 ]

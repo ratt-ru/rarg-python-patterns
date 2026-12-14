@@ -1,6 +1,6 @@
-"""Build a callee's arguments by injection: each parameter names the value it
-needs, and the value is looked up by that name in keyword arguments and mappings,
-or built by an :class:`Injectable` class."""
+"""Build the values a function passes on by injection: each value is named by a
+parameter, and found by that name in keyword arguments and mappings, or built
+by an :class:`Injectable` class from values found the same way."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 __all__ = [
+  "LOOKUP",
   "Alias",
   "Binding",
   "DimNames",
@@ -20,6 +21,7 @@ __all__ = [
   "DimsArray",
   "Injectable",
   "InjectionError",
+  "Lookup",
   "resolve",
 ]
 
@@ -33,7 +35,30 @@ DimsArray = tuple[DimNames, Any]
 
 
 class InjectionError(TypeError):
-  """The arguments of a call couldn't all be built."""
+  """The values of a call couldn't all be found or built."""
+
+
+_MISSING = object()
+
+
+class Lookup:
+  """The default of a keyword-only parameter whose value :func:`resolve` looks
+  up, when the caller doesn't pass one. Use :data:`LOOKUP` for a required
+  value, or ``Lookup(default=...)`` for an optional one."""
+
+  __slots__ = ("default",)
+
+  def __init__(self, default: Any = _MISSING):
+    self.default = default
+
+  def __repr__(self) -> str:
+    if self.default is _MISSING:
+      return "LOOKUP"
+    return f"Lookup(default={self.default!r})"
+
+
+LOOKUP = Lookup()
+"""The default of a keyword-only parameter whose value is required and looked up"""
 
 
 class _Names:
@@ -53,7 +78,7 @@ class Alias(_Names):
 
   Written as ``Annotated`` metadata::
 
-    frequency: Annotated[ArrayLike, Alias("chan_freq", "CHAN_FREQ")]
+    frequency: Annotated[ArrayLike, Alias("chan_freq", "CHAN_FREQ")] = LOOKUP
   """
 
 
@@ -64,7 +89,7 @@ class Dims(_Names):
 
     data: Annotated[ArrayLike, Dims("time", "antenna_name")]
 
-  A plain array, such as a NumPy array, passed for the parameter must have this
+  A plain array, such as a NumPy array, given for the parameter must have this
   many dimensions, and ``inject`` receives it as a :class:`Dimensioned` with
   these names. A ``DataArray`` or a :class:`Dimensioned` keeps its own. ``inject``
   checks which dims it supports.
@@ -137,64 +162,72 @@ class Binding:
     return _parameters(self.cls.inject.__func__, skip=1)  # type: ignore[attr-defined]
 
 
-def resolve(
-  callee: Callable,
-  positional: Mapping[str, Any],
-  mappings: tuple[Mapping, ...],
-  kw: Mapping[str, Any],
-  *,
-  bindings: Mapping[str, Any] | None = None,
-  explicit: Mapping[str, Any] | None = None,
-) -> tuple:
-  """Return the arguments to call ``callee`` with.
+def resolve(func: Callable, values: Mapping[str, Any], /, **bindings: Any) -> dict:
+  """Return the namespace ``func`` passes on: its positional values, its looked-up
+  values and what ``bindings`` build, each by name.
 
-  ``callee``'s signature is read through any wrapper that sets ``__wrapped__``,
-  such as ``functools.wraps`` or numba's dispatcher. Each of its parameters
-  takes, in order of preference:
+  Call it first thing in ``func``, as ``resolve(func, locals(), **bindings)``.
+  ``func``'s signature is read through any wrapper that sets ``__wrapped__``,
+  such as ``functools.wraps``, and must be ``f(a, b, /, *mappings, <keyword-only>,
+  **kw)``:
 
-  1. its value in ``explicit``, unchanged, such as a configuration. Only
-     ``callee`` sees these;
-  2. what its entry in ``bindings`` builds: an :class:`Injectable` class, a
-     :class:`Binding` from ``Cls.using(...)``, a ready-built :class:`Injectable`,
-     or a tuple of these;
-  3. a value looked up by name.
+  - each positional-only parameter is a value given directly. It can have
+    :class:`Dims`, but not an :class:`Alias`;
+  - each keyword-only parameter whose default is :data:`LOOKUP` or a
+    :class:`Lookup` is a value looked up, unless the caller passed it. Other
+    keyword-only parameters are controls, and are left alone;
+  - ``*mappings`` and ``**kw`` are where values are looked up.
 
-  A name is looked up in ``positional``, then ``kw``, then each of ``mappings`` in
-  turn, such as xarray Datasets. In each, the parameter's own name is tried, then
-  its :class:`Alias` names, and the first match wins. A value may be a plain
-  array, a ``DataArray``, a :data:`DimsArray` ``(dims, array)`` tuple, or
-  anything else.
+  A name is looked up in the positional and looked-up values, then ``kw``, then
+  each of ``mappings`` in turn, such as xarray Datasets. In each, the parameter's
+  own name is tried, then its :class:`Alias` names, and the first match wins.
 
-  ``callee`` gets an array without its dims. ``inject`` gets each value as given,
-  except that a :data:`DimsArray` arrives as a :class:`Dimensioned`, and so does
-  a plain array for a parameter with :class:`Dims`. An :class:`Injectable` is
-  always passed as given.
+  Each binding is an :class:`Injectable` class, a :class:`Binding` from
+  ``Cls.using(...)``, a ready-built :class:`Injectable`, or a tuple of these. A
+  class is built by its ``inject``, whose parameters are looked up the same way.
 
-  No ``inject`` is called unless every argument can be built.
+  A value may be a plain array, a ``DataArray``, a :data:`DimsArray` ``(dims,
+  array)`` tuple, or anything else. The namespace holds arrays without their
+  dims. ``inject`` gets each value as given, except that a :data:`DimsArray`
+  arrives as a :class:`Dimensioned`, and so does a plain array for a parameter
+  with :class:`Dims`. An :class:`Injectable` is always passed as given.
+
+  No ``inject`` is called unless every value can be found.
 
   Raises:
-    InjectionError: listing every problem: missing arguments, arrays with the wrong
-      number of dimensions or backed by dask, and keyword arguments in ``kw``
-      that repeat ``positional`` or that nothing used.
+    InjectionError: listing every problem: missing values, arrays with the wrong
+      number of dimensions or backed by dask, keyword arguments in ``kw`` that
+      repeat a positional value or that nothing used, and renames of parameters
+      ``inject`` doesn't have.
+    TypeError: if ``func``'s signature or a binding is malformed.
   """
-  bindings = bindings or {}
-  explicit = explicit or {}
-  func = inspect.unwrap(callee)
-  plan = _Plan(func, positional, mappings, kw)
-  steps: list[_Value | _Tuple | _Construct] = []
-  for p in _parameters(func):
-    path = f"{func.__qualname__}.{p.name}"
-    if p.name in explicit:
-      steps.append(_Value(explicit[p.name]))
-    elif p.name in bindings:
-      steps.append(plan.bind(bindings[p.name], path))
-    else:
-      steps.append(_Value(plan.for_callee(plan.lookup(p, path), p)))
+  func = inspect.unwrap(func)
+  signature = _signature(func)
+  qualname = func.__qualname__
+  for name in signature.names:
+    if name not in values:
+      raise TypeError(f"values lacks {name!r}: pass locals() first thing in {qualname}")
+  for key in bindings:
+    if key in signature.names:
+      raise TypeError(f"{qualname}'s binding {key!r} is also a parameter")
+
+  mappings = values[signature.mappings] if signature.mappings else ()
+  kw = values[signature.kw] if signature.kw else {}
+  plan = _Plan(qualname, mappings, kw)
+  for p in signature.positional:
+    plan.add_named(p, plan.dims_array(values[p.name], p))
+  for p in signature.lookups:
+    value = values[p.name]
+    if isinstance(value, Lookup):
+      value = plan.lookup(p, qualname)
+    plan.add_named(p, plan.dims_array(value, p))
+  steps = {
+    key: plan.bind(binding, f"{qualname}.{key}") for key, binding in bindings.items()
+  }
   plan.check()
-  return tuple(step.build() for step in steps)
-
-
-_MISSING = object()
+  namespace = {name: _data(value) for name, value in plan.named.items()}
+  namespace.update((key, step.build()) for key, step in steps.items())
+  return namespace
 
 
 @dataclass(frozen=True)
@@ -203,6 +236,44 @@ class _Parameter:
   names: tuple[str, ...]
   default: Any
   dims: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class _Signature:
+  """A function that resolves its values, read once"""
+
+  positional: tuple[_Parameter, ...]
+  lookups: tuple[_Parameter, ...]
+  mappings: str | None
+  kw: str | None
+  names: tuple[str, ...]
+
+
+@functools.cache
+def _signature(func: Callable) -> _Signature:
+  hints = typing.get_type_hints(func, include_extras=True)
+  positional, lookups, names = [], [], []
+  mappings = kw = None
+  for name, parameter in inspect.signature(func).parameters.items():
+    names.append(name)
+    if parameter.kind == parameter.VAR_POSITIONAL:
+      mappings = name
+    elif parameter.kind == parameter.VAR_KEYWORD:
+      kw = name
+    elif parameter.kind == parameter.POSITIONAL_OR_KEYWORD:
+      raise TypeError(
+        f"{func.__qualname__}'s {name!r} must be positional-only or keyword-only"
+      )
+    elif parameter.kind == parameter.POSITIONAL_ONLY:
+      p = _parameter(func, hints, name, _MISSING)
+      if p.names != (name,):
+        raise TypeError(
+          f"{func.__qualname__}'s positional-only {name!r} can't have an Alias"
+        )
+      positional.append(p)
+    elif isinstance(parameter.default, Lookup):
+      lookups.append(_parameter(func, hints, name, parameter.default.default))
+  return _Signature(tuple(positional), tuple(lookups), mappings, kw, tuple(names))
 
 
 def _check_named(func: Callable, skip: int = 0) -> None:
@@ -221,21 +292,27 @@ def _parameters(func: Callable, skip: int = 0) -> tuple[_Parameter, ...]:
   """The parameters of func after the first skip (``cls``, for inject)"""
   _check_named(func, skip)
   hints = typing.get_type_hints(func, include_extras=True)
-  out = []
-  for name, parameter in list(inspect.signature(func).parameters.items())[skip:]:
-    metadata = getattr(hints.get(name), "__metadata__", ())
-    alias = _single_metadata(metadata, Alias, func, name)
-    dims = _single_metadata(metadata, Dims, func, name)
-    empty = parameter.default is parameter.empty
-    out.append(
-      _Parameter(
-        name,
-        (name, *(alias.names if alias else ())),
-        _MISSING if empty else parameter.default,
-        dims.names if dims else None,
-      )
+  return tuple(
+    _parameter(
+      func,
+      hints,
+      name,
+      _MISSING if parameter.default is parameter.empty else parameter.default,
     )
-  return tuple(out)
+    for name, parameter in list(inspect.signature(func).parameters.items())[skip:]
+  )
+
+
+def _parameter(func: Callable, hints: dict, name: str, default: Any) -> _Parameter:
+  metadata = getattr(hints.get(name), "__metadata__", ())
+  alias = _single_metadata(metadata, Alias, func, name)
+  dims = _single_metadata(metadata, Dims, func, name)
+  return _Parameter(
+    name,
+    (name, *(alias.names if alias else ())),
+    default,
+    dims.names if dims else None,
+  )
 
 
 def _single_metadata(metadata: tuple, cls: type, func: Callable, name: str) -> Any:
@@ -275,20 +352,24 @@ class _Construct:
 class _Plan:
   """The argument namespace of one call, and the problems found in it"""
 
-  def __init__(
-    self,
-    func: Callable,
-    positional: Mapping[str, Any],
-    mappings: tuple[Mapping, ...],
-    kw: Mapping[str, Any],
-  ):
-    self.func = func
-    self.sources = (positional, kw, *mappings)
+  def __init__(self, qualname: str, mappings: tuple, kw: Mapping[str, Any]):
+    self.qualname = qualname
+    self.named: dict[str, Any] = {}
+    self.sources = (self.named, kw, *mappings)
     self.kw = kw
-    duplicates = [name for name in kw if name in positional]
-    # A duplicate is reported as such, not again as unused
-    self.used = set(duplicates)
-    self.problems = [f"{name!r} is given positionally and in kw" for name in duplicates]
+    self.used: set[str] = set()
+    self.problems: list[str] = []
+
+  def add_named(self, parameter: _Parameter, value: Any) -> None:
+    """Add a positional or looked-up value, checking it against its Dims"""
+    if parameter.name in self.kw:
+      self.problems.append(f"{parameter.name!r} is given positionally and in kw")
+      # Reported as a duplicate, not again as unused
+      self.used.add(parameter.name)
+    self.refuse_dask(_data(value), parameter)
+    if dims := self.default_dims(value, parameter):
+      value = Dimensioned(value, dims)
+    self.named[parameter.name] = value
 
   def lookup(self, parameter: _Parameter, path: str) -> Any:
     for source in self.sources:
@@ -296,7 +377,7 @@ class _Plan:
         if name in source:
           if source is self.kw:
             self.used.add(name)
-          return self.dims_array(source[name], parameter)
+          return source[name]
     if parameter.default is _MISSING:
       tried = ", ".join(parameter.names)
       self.problems.append(f"missing: {path} {parameter.name!r} (tried {tried})")
@@ -321,22 +402,15 @@ class _Plan:
     for p in binding.parameters():
       value = self.lookup(p, path)
       if value is not _MISSING:
-        kwargs[p.name] = self.for_constructor(value, p)
+        kwargs[p.name] = self.for_inject(self.dims_array(value, p), p)
     return _Construct(binding.cls, kwargs)
 
-  def for_constructor(self, value: Any, parameter: _Parameter) -> Any:
+  def for_inject(self, value: Any, parameter: _Parameter) -> Any:
     """A value as ``inject`` takes it"""
     self.refuse_dask(_data(value), parameter)
     if dims := self.default_dims(value, parameter):
       return Dimensioned(value, dims)
     return value
-
-  def for_callee(self, value: Any, parameter: _Parameter) -> Any:
-    """A value as the callee takes it"""
-    data = _data(value)
-    self.refuse_dask(data, parameter)
-    self.default_dims(value, parameter)
-    return data
 
   def default_dims(self, value: Any, parameter: _Parameter) -> tuple[str, ...] | None:
     """The default dims value takes, if it's a plain array for a parameter with
@@ -375,8 +449,7 @@ class _Plan:
       self.problems.append(f"unused keyword arguments: {', '.join(unused)}")
     if self.problems:
       lines = "\n".join(f"  {p}" for p in self.problems)
-      name = self.func.__qualname__
-      raise InjectionError(f"can't build the arguments of {name}:\n{lines}")
+      raise InjectionError(f"can't resolve the values of {self.qualname}:\n{lines}")
 
 
 def _is_dims_array(value: Any) -> bool:
@@ -405,9 +478,12 @@ def _is_data_array(value: Any) -> bool:
 
 
 def _data(value: Any) -> Any:
-  """The array in a :class:`Dimensioned` or a ``DataArray``, else value"""
+  """The array in a :class:`Dimensioned`, a :data:`DimsArray` or a ``DataArray``,
+  else value"""
   if isinstance(value, Injectable):
     return value
   if isinstance(value, Dimensioned) or _is_data_array(value):
     return value.data
+  if _is_dims_array(value):
+    return value[1]
   return value

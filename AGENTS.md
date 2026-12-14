@@ -3,7 +3,8 @@
 [ratt-ru/rarg-python-patterns](https://github.com/ratt-ru/rarg-python-patterns) is a
 small Python library of reusable software patterns. It currently provides a
 `Multiton` (see the [Multiton pattern](https://en.wikipedia.org/wiki/Multiton_pattern))
-with TTL-based cache expiry, and injection of a function's arguments by name.
+with TTL-based cache expiry, and injection of the values a function passes on,
+by name.
 
 ## Layout
 
@@ -14,18 +15,20 @@ with TTL-based cache expiry, and injection of a function's arguments by name.
   `FrozenKey`, `freeze` and `normalise_args`, which turn factory arguments into
   hashable cache keys. Register freezers for new types with `register_freezer`.
 - [`injection/injection.py`](src/rarg_python_patterns/injection/injection.py):
-  `resolve`, which builds a callee's arguments by injection, looking each
-  parameter up by name in keyword arguments and mappings such as xarray
-  Datasets. The contract is the callee's signature, read through `__wrapped__`
-  with `typing.get_type_hints(include_extras=True)`, so `Alias` and `Dims` are
-  `Annotated` metadata. Bindings build `Injectable` classes through their
+  `resolve(func, locals(), **bindings)`, called first thing in a function, which
+  returns the namespace the function passes on. It reads `func`'s signature,
+  `f(a, b, /, *mappings, <keyword-only>, **kw)`, through `__wrapped__` with
+  `typing.get_type_hints(include_extras=True)`, so `Alias` and `Dims` are
+  `Annotated` metadata. Positional-only parameters are given values;
+  keyword-only parameters defaulting to `LOOKUP` or `Lookup(default=...)` are
+  looked up in `kw` and the mappings unless passed; other keyword-only
+  parameters are controls. Bindings build `Injectable` classes through their
   classmethod `inject`, which `Injectable` checks for when a subclass is
   defined. The whole plan is worked out, and every problem collected into one
   `InjectionError`, before any `inject` runs; keep it that way. Arrays,
   `DataArray`s (`dims`, `data` and `coords`) and dask arrays (by module name)
-  are recognised by duck typing, so numpy, xarray and dask stay test-only. A
-  `(dims, array)` value (`DimsArray`) is read as a `Dimensioned`, and an
-  `Injectable` is never unwrapped.
+  are recognised by duck typing, so numpy, xarray and dask stay test-only. The
+  namespace holds arrays without dims; `inject` gets them with dims.
 
 ## Conventions
 
