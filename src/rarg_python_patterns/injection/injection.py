@@ -185,8 +185,9 @@ def resolve(func: Callable, values: Mapping[str, Any], /, **bindings: Any) -> di
   own name is tried, then its :class:`Alias` names, and the first match wins.
 
   Each binding is an :class:`Injectable` class, a :class:`Binding` from
-  ``Cls.using(...)``, a ready-built :class:`Injectable`, or a tuple of these. A
-  class is built by its ``inject``, whose parameters are looked up the same way.
+  ``Cls.using(...)``, or a tuple of these. A class is built by its ``inject``,
+  whose parameters are looked up the same way. A ready-built :class:`Injectable`
+  isn't a binding: its class builds it from values found by name instead.
 
   A value may be a plain array, a ``DataArray``, a :data:`DimsArray` ``(dims,
   array)`` tuple, or anything else. The namespace holds arrays without their
@@ -328,14 +329,6 @@ def _single_metadata(metadata: tuple, cls: type, func: Callable, name: str) -> A
 
 
 @dataclass(frozen=True)
-class _Value:
-  value: Any
-
-  def build(self) -> Any:
-    return self.value
-
-
-@dataclass(frozen=True)
 class _Tuple:
   steps: tuple
 
@@ -392,17 +385,21 @@ class _Plan:
       self.problems.append(f"missing: {path} {parameter.name!r} (tried {tried})")
     return parameter.default
 
-  def bind(self, binding: Any, path: str) -> _Value | _Tuple | _Construct:
+  def bind(self, binding: Any, path: str) -> _Tuple | _Construct:
     if isinstance(binding, tuple):
       return _Tuple(tuple(self.bind(b, f"{path}[{i}]") for i, b in enumerate(binding)))
     if isinstance(binding, Injectable):
-      return _Value(binding)
+      name = type(binding).__qualname__
+      raise TypeError(
+        f"{path} is bound to a ready-built {name}: bind {name} or "
+        f"{name}.using(...), and pass the values it's built from by name"
+      )
     if isinstance(binding, type) and issubclass(binding, Injectable):
       binding = Binding(binding, {})
     if not isinstance(binding, Binding):
       raise TypeError(
         f"{path} is bound to {binding!r}: bind an Injectable class, "
-        f"Cls.using(...), an Injectable or a tuple of these"
+        f"Cls.using(...) or a tuple of these"
       )
     path = f"{path} ({binding.cls.__qualname__})"
     if unknown := binding.unknown_renames():

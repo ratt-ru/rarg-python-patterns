@@ -397,9 +397,15 @@ class Term2D(Injectable):
     return cls()
 
 
-def test_a_ready_built_injectable_in_a_binding_is_passed_through():
-  term = Term2D()
-  assert kernel(UVW, frequency=1, bindings={"t": term})["t"] is term
+def test_a_ready_built_injectable_in_a_binding_raises():
+  with pytest.raises(TypeError, match=r"kernel\.t is bound to a ready-built Term2D"):
+    kernel(UVW, frequency=1, bindings={"t": Term2D()})
+
+
+def test_a_ready_built_injectable_in_a_tuple_binding_raises():
+  with pytest.raises(TypeError, match=r"\.t\[1\] is bound to a ready-built Term2D"):
+    bindings = {"t": (Term.using(data="gain"), Term2D())}
+    kernel(UVW, {"gain": np.zeros(3), "time": 1}, frequency=1, bindings=bindings)
 
 
 def test_a_ready_built_injectable_found_by_lookup_is_passed_through():

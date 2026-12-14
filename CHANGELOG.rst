@@ -10,6 +10,13 @@ The format is based on `Keep a Changelog`_, and this project adheres to
 Unreleased X.Y.Z (DD-MM-YYYY)
 =============================
 
+Changed
+-------
+- ``resolve`` raises ``TypeError`` for a ready-built ``Injectable`` given as a
+  binding. Bind its class, or ``Cls.using(...)``, and pass the values it's built
+  from by name. A ready-built ``Injectable`` found by lookup is still passed
+  through unchanged.
+
 0.0.6 (14-12-2026)
 ==================
 
